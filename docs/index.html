@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hand LED Realtime Monitor | Arduino + MediaPipe + Supabase</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" id="headerBulb" aria-hidden="true"></div>
+        <div>
+          <h1>Hand LED Realtime Monitor</h1>
+          <p class="subtitle">ติดตามสถานะเปิด-ปิดและความสว่าง LED (%) แบบเรียลไทม์จาก Arduino Uno + MediaPipe</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="status-pill status-idle" id="connectionBadge">รอตั้งค่า Supabase</span>
+        <button class="btn btn-secondary" id="demoBtn" type="button">โหมดทดสอบกราฟ (Demo)</button>
+        <button class="btn btn-secondary" id="refreshBtn" type="button">รีเฟรช</button>
+        <button class="btn btn-primary" id="toggleSettingsBtn" type="button">ตั้งค่า Supabase</button>
+      </div>
+    </header>
+
+    <section class="card settings-panel" id="settingsPanel" hidden>
+      <div class="settings-header">
+        <div>
+          <h2>เชื่อมต่อฐานข้อมูล Supabase</h2>
+          <p class="muted">นำ <strong>Project URL</strong> และ <strong>Anon / Publishable Key</strong> จาก Supabase Dashboard → Project Settings → API มากรอกด้านล่าง (บันทึกในเบราว์เซอร์ของคุณทันที)</p>
+        </div>
+      </div>
+      <form class="settings-form" id="settingsForm">
+        <label class="field">
+          <span>Supabase Project URL</span>
+          <input type="url" id="supabaseUrlInput" placeholder="https://xxxxxxxxxxxx.supabase.co" required />
+        </label>
+        <label class="field">
+          <span>Supabase Anon / Publishable Key</span>
+          <input type="password" id="supabaseKeyInput" placeholder="eyJhbGciOi..." required />
+        </label>
+        <div class="settings-buttons">
+          <button class="btn btn-primary" type="submit">บันทึกและเชื่อมต่อ</button>
+          <button class="btn btn-secondary" id="clearSettingsBtn" type="button">ล้างค่า</button>
+        </div>
+      </form>
+      <p class="settings-message" id="settingsMessage"></p>
+    </section>
+
+    <section class="kpi-grid">
+      <article class="card kpi-card kpi-led">
+        <div class="kpi-top">
+          <span class="kpi-label">สถานะไฟ LED ปัจจุบัน</span>
+          <span class="badge badge-off" id="statusBadge">OFF</span>
+        </div>
+        <div class="led-visual-row">
+          <div class="led-orb" id="ledOrb" aria-hidden="true"></div>
+          <div>
+            <div class="kpi-value" id="statusText">ปิดไฟ (OFF)</div>
+            <div class="kpi-meta" id="pwmText">PWM: 0 / 255</div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">ความสว่างปัจจุบัน</span>
+          <span class="kpi-unit">%</span>
+        </div>
+        <div class="kpi-value mono" id="brightnessText">0%</div>
+        <div class="progress-track" aria-label="ระดับความสว่าง LED">
+          <div class="progress-fill" id="brightnessBar" style="width: 0%;"></div>
+        </div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">วันเดือนปี และ เวลาล่าสุด</span>
+        </div>
+        <div class="kpi-value mono" id="latestTimeText">--:--:--</div>
+        <div class="kpi-meta mono" id="latestDateText">--/--/----</div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">สรุปเหตุการณ์ที่โหลด</span>
+        </div>
+        <div class="kpi-value mono" id="totalCountText">0</div>
+        <div class="kpi-meta" id="onOffSummaryText">เปิด: 0 ครั้ง • ปิด: 0 ครั้ง</div>
+      </article>
+    </section>
+
+    <section class="card chart-card">
+      <div class="section-header">
+        <div>
+          <h2>กราฟความสว่าง LED แบบเรียลไทม์ (%)</h2>
+          <p class="muted">แกนตั้ง = ความสว่าง (0–100%) • แกนนอน = เวลาที่บันทึก</p>
+        </div>
+        <div class="controls-row">
+          <label class="inline-control">
+            <span>จำนวนจุดบนกราฟ</span>
+            <select id="limitSelect">
+              <option value="30">30 จุดล่าสุด</option>
+              <option value="50" selected>50 จุดล่าสุด</option>
+              <option value="100">100 จุดล่าสุด</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="chart-wrapper">
+        <canvas id="brightnessChart"></canvas>
+      </div>
+    </section>
+
+    <section class="card table-card">
+      <div class="section-header">
+        <div>
+          <h2>ประวัติการเปิด-ปิดไฟ (วัน/เดือน/ปี และ เวลา)</h2>
+          <p class="muted">เรียงจากเหตุการณ์ล่าสุดลงมา</p>
+        </div>
+        <div class="controls-row">
+          <select id="statusFilter">
+            <option value="ALL">ทุกสถานะ</option>
+            <option value="ON">เฉพาะเปิดไฟ (ON)</option>
+            <option value="OFF">เฉพาะปิดไฟ (OFF)</option>
+          </select>
+          <input type="date" id="dateFilter" aria-label="กรองตามวันเดือนปี" />
+          <button class="btn btn-secondary" id="clearDateBtn" type="button">ทุกวัน</button>
+          <button class="btn btn-secondary" id="exportCsvBtn" type="button">ดาวน์โหลด CSV</button>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>สถานะ</th>
+              <th>ความสว่าง (%)</th>
+              <th>ค่า PWM</th>
+              <th>วัน/เดือน/ปี</th>
+              <th>เวลา</th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody">
+            <tr>
+              <td colspan="6" class="empty-cell">ยังไม่มีข้อมูล — เชื่อมต่อ Supabase หรือกด "โหมดทดสอบกราฟ (Demo)" ด้านบน</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

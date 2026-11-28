@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+supabase_config.json
+.env
+.vscode/
+.DS_Store
