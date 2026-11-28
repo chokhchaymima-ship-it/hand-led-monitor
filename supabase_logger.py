@@ -157,3 +157,4 @@ class SupabaseLedLogger:
         self._enqueue(None)
         if self._worker is not None:
             self._worker.join(timeout=2.5)
+

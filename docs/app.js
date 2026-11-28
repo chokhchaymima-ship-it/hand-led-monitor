@@ -508,3 +508,4 @@
   els.supabaseKeyInput.value = initialCfg.key;
   connectSupabase();
 })();
+

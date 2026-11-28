@@ -20,3 +20,4 @@
    ```powershell
    C:\Users\Administrator\Desktop\SSS\.venv\Scripts\python.exe c:\Users\Administrator\Desktop\KON\hand_led_pwm.py
    ```
+
